@@ -118,17 +118,39 @@ campaigns:
     # screen recording in their Discord at 1,500 views), submit within 30 min, keep posts up 30 days,
     # gaming/streamer/clips page only, max 5 near-identical posts. Overlay optional.
 
-# Campaigns that stack ON TOP of the streamer campaigns above: every clip also gets their logo
-# and hashtags, and the release page says "Also submit to …".
-stack_campaigns:
-  - name: "GTA VI Clipup Logo"
+# Campaigns that stack ON TOP of the streamer campaigns above (logo campaigns). None right now.
+stack_campaigns: []
+
+# Sound campaigns: SILENT clips of quiet GTA moments (nobody talking, night scene) with on-screen
+# text. You attach the song inside Instagram when posting — that's how the campaign counts uses.
+audio_campaigns:
+  - name: "DJ Tunez – In Tunez We Trust"
     url: ""                       # paste the campaign link to show it on the release page
-    logo: logos/clipup.png        # their "Hire Clippers — 1B+ Views Generated" banner (any file ending)
-    logo_width: 900               # big and unshrunk-looking; sits right under the gameplay, never covered
-    hashtags: ["#gta6", "#Clipup"]
-    apply_to: [kaicenat]          # only Kai clips get the ClipUp logo (use "all" for every streamer)
-    # Rules: logo on screen the whole clip, never covered/stretched/recoloured/cropped,
-    # streamer gameplay only, keep posts up 60+ days, no other creators' watermarks.
+    artist: "DJ Tunez"
+    project: "In Tunez We Trust, Vol. 1"
+    tracks: ["One Condition", "Easy With Me", "Na Money"]   # rotated so posts are spread across all 3
+    platforms: [Instagram Reels]  # post ONCE, Instagram only
+    apply_to: all                 # which watched streamers to look at
+    min_seconds: 10               # brief: at least 8 s
+    max_seconds: 14
+    night_only: true              # format 1 is NIGHT drives; daytime quiet moments are skipped
+    night_max_brightness: 70      # 0–255 average; lower = stricter "night"
+    cooldown_seconds: 480         # at most one per streamer every 8 min
+    max_per_run: 25
+    credit_format: ""             # e.g. "twitch.tv/{channel}" for a small credit; off by default
+    hashtags: ["#djtunez"]
+    hashtag_pool: ["#gta6", "#gtavi", "#gta6radio", "#vicecity", "#nightdrive", "#afrobeats"]
+    hashtag_pool_pick: 3
+    # Never say or hint the song is in GTA 6 / on GTA radio ("gta 6 radio is peak" IS allowed).
+    # Only lines that fit a night drive; add club / streamer-vibing lines yourself when they fit.
+    on_screen_text:
+      - "gta 6 radio is peak"
+      - "pov: night drive in vice city with this beat on"
+      - "Forever an afroholic"
+      - "I need this beat forever injected in my veins"
+      - "Dj tunez is too smooth"
+      - "This is real afrobeats. in tunez we trust."
+      - "nah fr dj tunez might be the real smooth operator 😂"
 
 output_dir: clips
 work_dir: work

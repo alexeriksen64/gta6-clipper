@@ -111,6 +111,30 @@ class StreamRecorder:
         segs = self.segments()
         return segs[-1][2] if segs else 0.0
 
+    def audio(self, start: float, end: float):
+        """16 kHz mono float32 audio for [start, end] from the buffer, plus its real start time."""
+        import numpy as np
+        segs = [x for x in self.segments() if x[2] > start and x[1] < end]
+        if not segs:
+            return None, start
+        tmp = self.dir.parent / f"_{self.channel}_audio"
+        tmp.mkdir(exist_ok=True)
+        local = []
+        for f, _, _ in segs:
+            dst = tmp / f.name
+            shutil.copy2(f, dst)
+            local.append(dst)
+        real_start = max(start, segs[0][1])
+        offset = real_start - segs[0][1]
+        dur = min(end, segs[-1][2]) - real_start
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", "concat:" + "|".join(map(str, local)),
+                            "-ss", f"{offset:.2f}", "-t", f"{dur:.2f}", "-vn", "-ac", "1", "-ar", "16000",
+                            "-f", "f32le", "-"], capture_output=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+        if r.returncode or not r.stdout:
+            return None, real_start
+        return np.frombuffer(r.stdout, dtype=np.float32), real_start
+
     def cut(self, start: float, end: float, out_path: Path) -> bool:
         segs = [s for s in self.segments() if s[2] > start and s[1] < end]
         if not segs:

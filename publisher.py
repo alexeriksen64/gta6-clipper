@@ -46,13 +46,22 @@ class Publisher:
     def _update_notes(self, meta: dict, url: str | None):
         tokens = " ".join(t for t, _ in meta.get("top_chat_tokens", [])[:3])
         viewers = f"{meta['viewers']:,}" if meta.get("viewers") else "?"
-        camp = f" · [{meta['campaign']}]({meta['campaign_url']})" if meta.get("campaign") else ""
+        camp = (f" · [{meta['campaign']}]({meta['campaign_url']})" if meta.get("campaign_url")
+                else f" · {meta['campaign']}" if meta.get("campaign") else "")
         warn = f"> ⚠️ **{meta['warning']}**\n\n" if meta.get("warning") else ""
         plat = f"Post on: {', '.join(meta['platforms'])}\n" if meta.get("platforms") else ""
         for a in meta.get("also_submit") or []:
             plat += (f"➕ Also submit to: [{a['name']}]({a['url']})\n" if a.get("url")
                      else f"➕ Also submit to: {a['name']}\n")
-        head = (f"### [▶️ {meta['channel']} — ✂️ viewer clip: {meta['viewer_clip_title']}]({url})\n"
+        if meta.get("audio_campaign"):
+            head = (f"### [▶️ 🎵 {meta['audio_campaign']}: {meta['channel']} — {meta.get('scene', '')}]({url})\n")
+            plat += (f"🎵 **Attach this sound in Instagram: {meta.get('track')}** (the clip is silent)\n"
+                     f"On-screen text already added: “{meta.get('on_screen_text', '')}”\n"
+                     "Check before posting: nobody talks, it's a night drive / club / streamer vibing, "
+                     "no strip club.\n")
+        else:
+            head = None
+        head = head or (f"### [▶️ {meta['channel']} — ✂️ viewer clip: {meta['viewer_clip_title']}]({url})\n"
                 if meta.get("viewer_clip_title") is not None else
                 f"### [▶️ {meta['channel']} — chat x{meta['hype_ratio']}]({url})\n")
         self.rows.insert(0, (

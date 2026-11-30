@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import os
+import random
 import time
 from pathlib import Path
 
@@ -183,6 +184,93 @@ class Clipper:
                 log.warning("viewer clip check failed: %s", e)
             await asyncio.sleep(20)
 
+    def in_gta(self, c: str) -> bool:
+        game = (self.info.get(c) or {}).get("game")
+        if game is None:
+            return True  # unknown (no Twitch keys) — assume yes
+        return any(g.lower() in game.lower() or game.lower() in g.lower() for g in self.cfg["game_names"])
+
+    async def audio_loop(self):
+        """Audio campaigns: every couple of minutes, look at the last minute of each stream for a
+        stretch where nobody talks; if it's a dark (night) scene, make a silent clip with text."""
+        camps = self.cfg.get("audio_campaigns") or []
+        if not camps:
+            return await asyncio.Event().wait()
+        import audiomode
+        from audiomode import TrackRotation
+        rot = {cp["name"]: TrackRotation(cp["tracks"]) for cp in camps}
+        last = {}
+        made = 0
+        await asyncio.sleep(120)  # let the buffers fill
+        while True:
+            for cp in camps:
+                if self.stopping or made >= int(cp.get("max_per_run", 25)):
+                    continue
+                targets = cp.get("apply_to", "all")
+                for c, rec in list(self.recorders.items()):
+                    if c not in self.detectors or (targets != "all" and c not in targets):
+                        continue
+                    if not self.in_gta(c) or time.time() - last.get((cp["name"], c), 0) < cp.get("cooldown_seconds", 480):
+                        continue
+                    try:
+                        clip = await asyncio.to_thread(self._audio_candidate, cp, c, rec, audiomode)
+                    except Exception as e:  # noqa: BLE001
+                        log.warning("audio mode %s failed: %s", c, e)
+                        continue
+                    if not clip:
+                        continue
+                    last[(cp["name"], c)] = time.time()
+                    made += 1
+                    track = rot[cp["name"]].next()
+                    meta = {
+                        "id": clip["id"], "channel": c, "audio_campaign": cp["name"],
+                        "campaign": cp["name"], "campaign_url": cp.get("url") or None,
+                        "file": str(clip["file"]), "track": track, "scene": clip["scene"],
+                        "on_screen_text": clip["text"], "platforms": cp.get("platforms"),
+                        "viewers": (self.info.get(c) or {}).get("viewers"), "hype_ratio": 0,
+                        "top_chat_tokens": [],
+                        "post_caption": (f"{track} – {cp.get('artist', '')} | {cp.get('project', '')} 🌃\n"
+                                         + " ".join(pick_hashtags(cp))).strip(),
+                    }
+                    (self.out / f"{meta['id']}.json").write_text(json.dumps(meta, indent=2))
+                    await asyncio.to_thread(self.publisher.publish, meta)
+                    log.info("🎵 %s quiet %s clip from %s → %s", cp["name"], clip["scene"], c, track)
+            await asyncio.sleep(90)
+
+    def _audio_candidate(self, cp: dict, c: str, rec, audiomode) -> dict | None:
+        end = rec.covered_until()
+        if not end:
+            return None
+        look = float(cp.get("look_back_seconds", 75))
+        audio, start = rec.audio(end - look, end)
+        if audio is None or len(audio) < 16000 * 10:
+            return None
+        speech = audiomode.speech_spans(audio)
+        if speech is None:
+            log.warning("audio mode needs faster-whisper (speech detector) — skipping")
+            return None
+        win = audiomode.quiet_window(speech, len(audio) / 16000, float(cp.get("min_seconds", 10)),
+                                     float(cp.get("max_seconds", 14)))
+        if not win:
+            return None
+        a, b = start + win[0], start + win[1]
+        cid = f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(a))}_{c}_audio"
+        jobdir = self.work / "jobs" / cid
+        jobdir.mkdir(parents=True, exist_ok=True)
+        raw = jobdir / "raw.mp4"
+        if not rec.cut(a, b, raw):
+            return None
+        lum = audiomode.brightness(raw)
+        night = lum is not None and lum < float(cp.get("night_max_brightness", 70))
+        if cp.get("night_only", True) and not night:
+            return None
+        text = random.choice(cp["on_screen_text"])
+        out = self.out / f"{cid}.mp4"
+        audiomode.render_silent(raw, out, text, cp.get("credit_format", "").format(channel=c) or None,
+                                b - a, self.cfg["edit"].get("caption_font", "Montserrat"))
+        return {"id": cid, "file": out, "text": text,
+                "scene": "night scene" if night else "daytime scene"}
+
     # -- housekeeping ----------------------------------------------------------
     async def maintain_loop(self):
         while True:
@@ -343,7 +431,7 @@ class Clipper:
 
     async def run(self):
         tasks = [self.chat.run(), self.discovery_loop(), self.maintain_loop(), self.tick_loop(),
-                 self.viewer_clip_loop()]
+                 self.viewer_clip_loop(), self.audio_loop()]
         tasks += [self.edit_worker() for _ in range(int(self.cfg["edit"].get("workers", 1)))]
         tasks = [asyncio.ensure_future(t) for t in tasks]
         if self.minutes:
